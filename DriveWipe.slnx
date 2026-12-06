@@ -1,0 +1,7 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/DriveWipe.App/DriveWipe.App.csproj" />
+    <Project Path="src/DriveWipe.Cli/DriveWipe.Cli.csproj" />
+    <Project Path="src/DriveWipe.Core/DriveWipe.Core.csproj" />
+  </Folder>
+</Solution>
