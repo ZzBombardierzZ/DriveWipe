@@ -1,0 +1,9 @@
+<Project>
+  <PropertyGroup>
+    <Version>0.1.0</Version>
+    <Product>DriveWipe</Product>
+    <Company>ZzBombardierzZ</Company>
+    <Copyright>Copyright (c) 2026 ZzBombardierzZ. MIT License.</Copyright>
+    <Description>Drive health (SMART) and secure wipe tool for Windows</Description>
+  </PropertyGroup>
+</Project>

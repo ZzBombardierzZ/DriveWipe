@@ -69,7 +69,10 @@ cd DriveWipe
 dotnet run --project src/DriveWipe.App            # add -- --demo to try it with sample drives
 ```
 
-**Standalone .exe files** that run without .NET installed:
+**Download:** ready-to-run `DriveWipe.exe` (app) and `drivewipe-cli.exe` (command line) are on the
+[Releases page](https://github.com/ZzBombardierzZ/DriveWipe/releases). They need no install and no .NET runtime.
+
+**Or build the standalone .exe files yourself:**
 
 ```powershell
 ./publish.ps1      # writes dist\DriveWipe.exe (app) and dist\drivewipe-cli.exe (command line)
@@ -132,7 +135,8 @@ docs/screenshots     README images, regenerated with: DriveWipe.exe --screenshot
 
 | Tested | Not tested yet on real hardware |
 |---|---|
-| Drive listing, SMART and system-disk protection on internal NVMe drives | Bridge detection with real USB-NVMe enclosures |
+| Drive listing, SMART and system-disk protection on internal NVMe drives | Realtek and JMicron USB-NVMe bridges |
+| SMART through a real USB-C NVMe enclosure (ASMedia bridge, ASUS ROG ESD-S1C) | A full wipe of a real USB drive |
 | Full wipes (overwrite, verify, TRIM, before/after check, exFAT format, report) on a virtual disk, from both the GUI and the command line | NVMe Sanitize on an internal drive |
 | | ATA Secure Erase (internal and USB-SATA) |
 
