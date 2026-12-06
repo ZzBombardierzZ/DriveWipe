@@ -510,7 +510,10 @@ sealed class MainForm : Form
         AppendLog($"Report saved: {report}");
 
         _progress.Style = ProgressBarStyle.Continuous;
-        _progress.Value = result.Success ? 100 : _progress.Value;
+        if (result.Success) _progress.Value = _progress.Maximum;
+        _stats.Text = result.Success
+            ? $"{result.MethodUsed} finished in {Format.Duration(result.Duration)}"
+            : $"stopped after {Format.Duration(result.Duration)}";
         _phase.Text = result.Success ? "✔  Wipe complete" : result.Cancelled ? "Cancelled: drive partly wiped" : "✖  Wipe NOT completed";
         _phase.ForeColor = result.Success ? Color.ForestGreen : Color.Firebrick;
         SetBusy(false);
