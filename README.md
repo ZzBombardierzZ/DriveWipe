@@ -42,7 +42,12 @@ method that drive and connection support. Afterwards you get a report showing wh
 
 **USB NVMe enclosures:** USB bridge chips relay SMART data but don't let Windows send NVMe Sanitize/Format commands.
 So in an enclosure the drive is fully overwritten and then TRIMmed, which marks every block free, spare area included.
-That's fine for reuse or resale. For a Purge-level erase, put the drive in an internal M.2 slot for the wipe.
+That's fine for reuse or resale. Some bridges don't pass TRIM through (the ASMedia one we tested doesn't); the overwrite
+still covers every sector Windows can see, and the report says whether TRIM worked. For a Purge-level erase,
+put the drive in an internal M.2 slot for the wipe.
+
+**Expect a full overwrite to take a while:** budget drives slow down sharply once their fast write cache fills.
+A 512 GB drive in a USB enclosure took about 47 minutes (around 185 MB/s).
 
 **SATA "frozen" security:** many PCs freeze ATA security at boot, which blocks Secure Erase on internal SATA ports.
 A USB-SATA adapter or hot-plugging the drive usually avoids this. When the drive is frozen, Auto overwrites instead.
@@ -136,9 +141,8 @@ docs/screenshots     README images, regenerated with: DriveWipe.exe --screenshot
 | Tested | Not tested yet on real hardware |
 |---|---|
 | Drive listing, SMART and system-disk protection on internal NVMe drives | Realtek and JMicron USB-NVMe bridges |
-| SMART through a real USB-C NVMe enclosure (ASMedia bridge, ASUS ROG ESD-S1C) | A full wipe of a real USB drive |
-| Full wipes (overwrite, verify, TRIM, before/after check, exFAT format, report) on a virtual disk, from both the GUI and the command line | NVMe Sanitize on an internal drive |
-| | ATA Secure Erase (internal and USB-SATA) |
+| SMART and a full wipe through a real USB-C NVMe enclosure (512 GB NVMe, ASMedia bridge, ASUS ROG ESD-S1C): overwrite, verify and before/after check passed in 47 minutes. This bridge doesn't pass TRIM through | NVMe Sanitize on an internal drive |
+| Full wipes (overwrite, verify, TRIM, before/after check, exFAT format, report) on a virtual disk, from both the GUI and the command line | ATA Secure Erase (internal and USB-SATA) |
 
 Please try the untested paths on a drive you don't need first. Issues and pull requests are welcome.
 

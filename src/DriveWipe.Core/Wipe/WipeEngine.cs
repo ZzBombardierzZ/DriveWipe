@@ -34,7 +34,10 @@ public static class WipeEngine
             var plan = WipePlanner.Plan(fresh, smart, opt);
             if (plan.Blocked != null) throw new InvalidOperationException(plan.Blocked);
             string serial = smart?.Serial is { Length: > 0 } ss0 ? ss0 : fresh.WindowsSerial is { Length: > 0 } ws ? ws : "(none reported)";
-            Log($"Target: {fresh}, serial {serial}.");
+            // Behind a USB bridge Windows reports the enclosure's name; SMART reports the drive's own model.
+            string name = smart?.Model is { Length: > 0 } sm && !sm.Equals(fresh.Model, StringComparison.OrdinalIgnoreCase)
+                ? $"{sm} in {fresh.Model}" : fresh.Model;
+            Log($"Target: Disk {fresh.Number}: {name} ({Format.Bytes(fresh.SizeBytes)}, {fresh.BusLabel}), serial {serial}.");
             Log($"Plan: {plan.Summary}");
             foreach (var n in plan.Notes) Log(n);
 

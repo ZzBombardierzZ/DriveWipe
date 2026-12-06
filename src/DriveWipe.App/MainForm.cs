@@ -335,7 +335,7 @@ sealed class MainForm : Form
         var t0 = new DateTime(2026, 12, 5, 21, 14, 2);
         string[] lines =
         {
-            "Target: Disk 1: Realtek RTL9210B NVME (2.0 TB, USB), serial S7DEMO0W000002.",
+            "Target: Disk 1: Samsung SSD 990 PRO 2TB in Realtek RTL9210B NVME (2.0 TB, USB), serial S7DEMO0W000002.",
             "Plan: Overwrite every sector (1 pass of random data), sample verify, then TRIM the whole drive. NIST 800-88 Clear.",
             "NVMe drive in a USB enclosure: the bridge doesn't pass NVMe Sanitize/Format through Windows, so this is an overwrite.",
             "Locked and dismounted volume E:\\.",
