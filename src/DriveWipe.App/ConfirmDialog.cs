@@ -12,11 +12,20 @@ sealed class ConfirmDialog : Form
     readonly TextBox _input = new() { Dock = DockStyle.Top, Font = new Font("Consolas", 12f) };
     readonly Button _ok = new() { Text = "Erase this drive", Enabled = false, AutoSize = true, BackColor = Color.Firebrick, ForeColor = Color.White, FlatStyle = FlatStyle.Flat };
 
-    public ConfirmDialog(DiskInfo d, SmartData? s, WipePlan plan, string serial)
+    readonly bool _offscreen;
+    protected override bool ShowWithoutActivation => _offscreen;
+
+    public ConfirmDialog(DiskInfo d, SmartData? s, WipePlan plan, string serial, bool offscreen = false)
     {
         _expected = serial;
+        _offscreen = offscreen;
         Text = "Confirm erase";
         StartPosition = FormStartPosition.CenterParent;
+        if (offscreen)
+        {
+            StartPosition = FormStartPosition.Manual;
+            Location = new Point(30000, 30000);
+        }
         FormBorderStyle = FormBorderStyle.FixedDialog;
         MinimizeBox = MaximizeBox = false;
         ShowInTaskbar = false;

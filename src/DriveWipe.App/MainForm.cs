@@ -68,15 +68,28 @@ sealed class MainForm : Form
     CancellationTokenSource? _wipeCts;
     bool _busy;
     int _refreshGeneration;
+    readonly bool _demo;
+    readonly bool _offscreen;
+    TaskCompletionSource _loaded = new(TaskCreationOptions.RunContinuationsAsynchronously);
 
-    public MainForm()
+    /// <param name="demo">Show sample drives instead of real ones; wiping is disabled.</param>
+    /// <param name="offscreen">Render without showing or activating a window (used to capture README screenshots).</param>
+    public MainForm(bool demo = false, bool offscreen = false)
     {
-        Text = "DriveWipe: drive health and secure erase";
+        _demo = demo;
+        _offscreen = offscreen;
+        Text = "DriveWipe: drive health and secure erase" + (demo ? "   [DEMO: sample drives]" : "");
+        if (offscreen)
+        {
+            StartPosition = FormStartPosition.Manual;
+            Location = new Point(30000, 30000);
+            ShowInTaskbar = false;
+        }
         AutoScaleMode = AutoScaleMode.Dpi;
         Font = new Font("Segoe UI", 9f);
         ClientSize = new Size(1280, 820);
         MinimumSize = new Size(1000, 640);
-        StartPosition = FormStartPosition.CenterScreen;
+        if (!offscreen) StartPosition = FormStartPosition.CenterScreen;
 
         BuildToolbar();
         BuildList();
@@ -94,7 +107,7 @@ sealed class MainForm : Form
 
         Load += (_, _) =>
         {
-            mainSplit.SplitterDistance = (int)(ClientSize.Height * 0.30);
+            mainSplit.SplitterDistance = (int)(ClientSize.Height * 0.27);
             detailsSplit.SplitterDistance = (int)(ClientSize.Width * 0.46);
             UpdateSmartctlStatus();
             _ = RefreshAsync();
@@ -139,7 +152,7 @@ sealed class MainForm : Form
     {
         foreach (var (name, width) in new[]
                  {
-                     ("Disk", 40), ("Model", 200), ("Serial", 140), ("Size", 65), ("Connection", 300), ("Type", 95),
+                     ("Disk", 40), ("Model", 200), ("Serial", 140), ("Size", 65), ("Connection", 290), ("Type", 135),
                      ("Health", 65), ("Life", 45), ("Temp", 50), ("Volumes / status", 240),
                  })
             _list.Columns.Add(name, width);
@@ -153,7 +166,7 @@ sealed class MainForm : Form
         grid.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
         grid.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
         for (int i = 0; i < 10; i++) grid.RowStyles.Add(new RowStyle(SizeType.AutoSize));
-        grid.RowStyles[6] = new RowStyle(SizeType.Absolute, 140);
+        grid.RowStyles[6] = new RowStyle(SizeType.Absolute, 112);
         grid.RowStyles[9] = new RowStyle(SizeType.Percent, 100);
 
         void Labelled(int row, string label, Control c)
@@ -217,8 +230,16 @@ sealed class MainForm : Form
 
     Entry? Selected => _list.SelectedItems.Count == 1 ? _list.SelectedItems[0].Tag as Entry : null;
 
+    protected override bool ShowWithoutActivation => _offscreen;
+
     void UpdateSmartctlStatus()
     {
+        if (_demo)
+        {
+            _lblSmartctl.Text = "DEMO MODE: sample drives, nothing can be wiped";
+            _lblSmartctl.ForeColor = Color.DarkOrange;
+            return;
+        }
         var exe = SmartReader.FindSmartctl();
         _lblSmartctl.Text = exe != null ? $"smartctl: {exe}" : "smartctl not found: SMART health unavailable";
         _lblSmartctl.ForeColor = exe != null ? Color.DimGray : Color.Firebrick;
@@ -238,7 +259,7 @@ sealed class MainForm : Form
         _health.Text = "Looking for drives...";
 
         List<DiskInfo> disks;
-        try { disks = await Task.Run(DiskEnumerator.GetDisks); }
+        try { disks = _demo ? DemoData.Disks() : await Task.Run(DiskEnumerator.GetDisks); }
         catch (Exception ex)
         {
             _health.Text = $"Could not list drives: {ex.Message}";
@@ -267,14 +288,70 @@ sealed class MainForm : Form
 
         await Task.WhenAll(_entries.ToList().Select(async e =>
         {
-            var s = await SmartReader.ReadAsync(e.Disk);
+            var s = _demo ? DemoData.SmartFor(e.Disk) : await SmartReader.ReadAsync(e.Disk);
             if (gen != _refreshGeneration) return;
             e.Smart = s;
             var item = _list.Items.Cast<ListViewItem>().FirstOrDefault(i => i.Tag == e);
             if (item != null) Fill(item);
             if (Selected == e) OnSelectionChanged();
         }));
-        if (gen == _refreshGeneration) _btnRefresh.Enabled = !_busy;
+        if (gen == _refreshGeneration)
+        {
+            _btnRefresh.Enabled = !_busy;
+            _loaded.TrySetResult();
+        }
+    }
+
+    bool BlockedInDemo()
+    {
+        if (!_demo) return false;
+        MessageBox.Show(this, "Demo mode shows sample drives only. Start DriveWipe without --demo to work with real drives.",
+            "DriveWipe demo", MessageBoxButtons.OK, MessageBoxIcon.Information);
+        return true;
+    }
+
+    // ---------- hooks for README screenshots (demo + offscreen only) ----------
+
+    internal Task Loaded => _loaded.Task;
+
+    internal void SelectDisk(int number)
+    {
+        foreach (ListViewItem i in _list.Items) i.Selected = ((Entry)i.Tag!).Disk.Number == number;
+        OnSelectionChanged();
+    }
+
+    internal ConfirmDialog CreateConfirmForSelected()
+    {
+        var e = Selected ?? throw new InvalidOperationException("nothing selected");
+        return new ConfirmDialog(e.Disk, e.Smart, WipePlanner.Plan(e.Disk, e.Smart, CurrentOptions()), e.Serial, offscreen: true);
+    }
+
+    /// <summary>Puts the UI into a mid-wipe state with sample progress and log lines.</summary>
+    internal void ShowSampleProgress()
+    {
+        if (!_demo) return;
+        SetBusy(true);
+        _log.Clear();
+        var t0 = new DateTime(2026, 12, 5, 21, 14, 2);
+        string[] lines =
+        {
+            "Target: Disk 1: Realtek RTL9210B NVME (2.0 TB, USB), serial S7DEMO0W000002.",
+            "Plan: Overwrite every sector (1 pass of random data), sample verify, then TRIM the whole drive. NIST 800-88 Clear.",
+            "NVMe drive in a USB enclosure: the bridge doesn't pass NVMe Sanitize/Format through Windows, so this is an overwrite.",
+            "Locked and dismounted volume E:\\.",
+            "Disk taken offline (Windows can't use it during the wipe).",
+            "Opened \\\\.\\PhysicalDrive1: 2,000,398,934,016 bytes, 512-byte sectors.",
+            "Fingerprinted 64 regions (57 held data) for the before/after check.",
+            "Pass 1/1: writing random data...",
+        };
+        for (int i = 0; i < lines.Length; i++) AppendLog($"{t0.AddSeconds(i == lines.Length - 1 ? 1 : 0):HH:mm:ss}  {lines[i]}");
+        long total = 2_000_398_934_016, done = (long)(total * 0.437);
+        double rate = 912_000_000;
+        ShowProgress(new WipeProgress
+        {
+            Phase = "Pass 1/1: writing random data", Fraction = (double)done / total, BytesDone = done, BytesTotal = total,
+            BytesPerSecond = rate, Elapsed = TimeSpan.FromSeconds(done / rate), Eta = TimeSpan.FromSeconds((total - done) / rate),
+        });
     }
 
     static void Fill(ListViewItem item)
@@ -358,7 +435,7 @@ sealed class MainForm : Form
     void SaveHealth()
     {
         var e = Selected;
-        if (e == null) return;
+        if (e == null || BlockedInDemo()) return;
         var path = ReportWriter.SaveHealthReport(e.Disk, e.Smart);
         AppendLog($"Saved health report: {path}");
         Process.Start(new ProcessStartInfo(path) { UseShellExecute = true });
@@ -383,7 +460,7 @@ sealed class MainForm : Form
     void RecoverAta()
     {
         var e = Selected;
-        if (e == null || e.Disk.IsProtected) return;
+        if (e == null || e.Disk.IsProtected || BlockedInDemo()) return;
         if (MessageBox.Show(this,
                 $"Remove the temporary ATA password (\"{AtaSecurity.TempPassword}\") from disk {e.Disk.Number} ({e.Disk.Model}, {e.Serial})?\n\n" +
                 "Only needed if an ATA Secure Erase was interrupted. This doesn't erase anything.",
@@ -401,7 +478,7 @@ sealed class MainForm : Form
     async Task WipeSelectedAsync()
     {
         var e = Selected;
-        if (e == null || _busy) return;
+        if (e == null || _busy || BlockedInDemo()) return;
         var opt = CurrentOptions();
         var plan = WipePlanner.Plan(e.Disk, e.Smart, opt);
         if (plan.Blocked != null) { MessageBox.Show(this, plan.Blocked, "Can't wipe this drive", MessageBoxButtons.OK, MessageBoxIcon.Warning); return; }

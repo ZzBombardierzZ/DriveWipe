@@ -1,95 +1,145 @@
 # DriveWipe
 
-A free Windows tool to **check drive health (SMART)** and **securely wipe drives**. It's built for NVMe SSDs in
-USB-C enclosures, and also handles SATA SSDs, hard drives and internal NVMe drives.
+**Free Windows tool to check drive health (SMART) and securely wipe drives, including NVMe SSDs in USB-C enclosures.**
 
-- One window lists every drive with health, life remaining, temperature and how it's connected, including
-  which USB bridge chip the enclosure uses.
-- One **Wipe** button picks the strongest method each drive and connection supports.
-- Every wipe is checked: the written data is read back, and regions sampled before the wipe are confirmed changed.
-  A report is saved to `Documents\DriveWipe Reports`.
-- Your Windows disk can't be wiped. Any disk holding Windows, the boot (EFI) partition, a page file, your
-  profile, the temp folder or DriveWipe itself is locked out, and the tool explains why.
+Most free tools either read SMART *or* wipe drives, and many can't see through USB enclosures at all.
+DriveWipe does both in one window: plug in a drive, check its health, and erase it with the strongest
+method that drive and connection support. Afterwards you get a report showing what was done and that it worked.
 
-## Requirements
+![DriveWipe main window: a USB NVMe drive on a Realtek bridge selected, with its health details and the wipe plan](docs/screenshots/main-usb-nvme.png)
 
-- Windows 10 (1903+) or 11, x64. Run as administrator: the app asks for elevation itself.
-- [smartmontools](https://www.smartmontools.org/) for SMART health: `winget install smartmontools.smartmontools`
-  (the app offers to install it if it's missing). Wiping works without it, but USB drives then fall back to plain overwrite.
+<sub>Screenshots use the built-in demo mode (`DriveWipe.exe --demo`), so the drives and serial numbers are sample data.</sub>
 
-## Build / run
+## Features
 
-```powershell
-# run from source
-dotnet run --project src/DriveWipe.App
+- **SMART health for every drive:** internal NVMe and SATA, USB-C NVMe enclosures (Realtek RTL9210/9220,
+  JMicron JMS583/586, ASMedia ASM236x bridges) and USB-SATA adapters. Shows a Good / Caution / Bad verdict, life remaining,
+  temperature, power-on hours, data written, spare blocks, reallocated/pending sectors and the full attribute table.
+- **One Wipe button:** picks NVMe Sanitize, ATA Secure Erase or a verified overwrite, depending on what the drive supports.
+- **Proof it worked:** reads the data back to verify, checks that regions sampled before the wipe now hold different data,
+  and saves a plain-text report with the SMART data before and after.
+- **Hard to wipe the wrong drive:** disks holding Windows, the boot partition, a page file, your profile or DriveWipe itself
+  are locked out. You must type the drive's serial number to confirm, and the tool re-checks the drive's identity right before writing.
+- **Optional:** after the wipe, format the drive as exFAT so it's ready to reuse or sell.
+- **Command-line version** for scripting, plus single-file `.exe` builds that don't need .NET installed.
 
-# standalone single-file exes in .\dist (no .NET needed on the target PC)
-./publish.ps1
-```
+| | |
+|---|---|
+| ![SATA SSD in a USB adapter: ATA Secure Erase plan and attribute table](docs/screenshots/sata-ssd.png) | ![Failing hard drive flagged BAD with reallocated and pending sectors](docs/screenshots/failing-hdd.png) |
+| SATA SSD in a USB adapter: ATA Secure Erase is available | A failing hard drive is flagged **BAD** |
+| ![Confirmation dialog asking for the drive's serial number](docs/screenshots/confirm.png) | ![Wipe in progress with speed and time remaining](docs/screenshots/wipe-progress.png) |
+| Type the serial number to confirm | Live progress, speed and time remaining |
 
-## How the wipe method is chosen ("Auto")
+## How the wipe method is chosen
 
-| Drive and connection | Method | NIST SP 800-88 |
+| Drive and connection | Method used by **Auto** | NIST SP 800-88 level |
 |---|---|---|
 | NVMe in an internal M.2/PCIe slot | **NVMe Sanitize** (crypto erase, else block erase) through Windows' NVMe driver | Purge |
 | SATA SSD, internal or in a USB-SATA adapter | **ATA Secure Erase** (enhanced if supported) | Purge |
 | NVMe in a USB enclosure | **Overwrite** every sector, verify, then **TRIM** the whole drive | Clear |
 | Hard drive (any connection) | **Overwrite** + verify | Clear |
-| Anything else / secure erase refused | **Overwrite** fallback (can be turned off) | Clear |
+| Secure erase refused or unavailable | Falls back to **overwrite** (can be turned off) | Clear |
 
-**About USB NVMe enclosures:** USB bridge chips (Realtek RTL9210, JMicron JMS583, ASMedia ASM236x) relay SMART data,
-but Windows can't send them NVMe Sanitize or Format commands. In an enclosure the drive therefore gets a full overwrite
-followed by a whole-drive TRIM, so the controller marks every block as free, spare area included. That's fine for
-reselling or reusing a drive. If you need a Purge-level erase (the drive's own cryptographic or block erase), put the drive in an internal
-M.2 slot for the wipe.
+**USB NVMe enclosures:** USB bridge chips relay SMART data but don't let Windows send NVMe Sanitize/Format commands.
+So in an enclosure the drive is fully overwritten and then TRIMmed, which marks every block free, spare area included.
+That's fine for reuse or resale. For a Purge-level erase, put the drive in an internal M.2 slot for the wipe.
 
 **SATA "frozen" security:** many PCs freeze ATA security at boot, which blocks Secure Erase on internal SATA ports.
-A USB-SATA adapter or hot-plugging the drive usually avoids this. When the drive is frozen, Auto uses an overwrite instead.
+A USB-SATA adapter or hot-plugging the drive usually avoids this. When the drive is frozen, Auto overwrites instead.
 
-**Interrupted ATA Secure Erase:** the erase sets a temporary user password, `DriveWipe`, which the drive clears itself when
-the erase finishes. If an erase is interrupted (for example by unplugging), the drive may stay locked. Select it and use
+**Interrupted ATA Secure Erase:** the erase uses a temporary drive password, `DriveWipe`, which the drive clears itself
+when the erase finishes. If an erase is interrupted (for example by unplugging), select the drive and use
 **Recover ATA password…**, or run `drivewipe-cli ata-recover <disk#> --confirm <serial>`.
+
+## Getting started
+
+**Requirements:** Windows 10 (1903+) or 11, x64, and administrator rights (the app asks for elevation itself).
+
+For SMART health, install the free [smartmontools](https://www.smartmontools.org/) (the app offers to do this if it's missing):
+
+```powershell
+winget install smartmontools.smartmontools
+```
+
+**Build and run** (needs the [.NET 10 SDK](https://dotnet.microsoft.com/download)):
+
+```powershell
+git clone https://github.com/ZzBombardierzZ/DriveWipe.git
+cd DriveWipe
+dotnet run --project src/DriveWipe.App            # add -- --demo to try it with sample drives
+```
+
+**Standalone .exe files** that run without .NET installed:
+
+```powershell
+./publish.ps1      # writes dist\DriveWipe.exe (app) and dist\drivewipe-cli.exe (command line)
+```
 
 ## Overwrite options
 
-- **Pattern:** random (default; each 8 MiB chunk comes from a seeded generator so it can be verified), zeros, or random then zeros.
-- **Verify:** sample (default: start and end of the disk plus about 256 regions, around 2 GB), full read-back (doubles the time), or none.
-- **TRIM after overwrite:** on by default for SSDs. Some enclosures don't pass TRIM through; the report says so when that happens.
-- **Format afterwards:** optionally create GPT + one exFAT volume so the drive is ready to reuse.
+| Option | Choices |
+|---|---|
+| Pattern | **Random** (default; seeded per 8 MiB chunk so it can be verified), zeros, or random then zeros |
+| Verify | **Sample** (default: start and end of the disk plus about 256 regions, around 2 GB), full read-back (doubles the time), or none |
+| TRIM after overwrite | On by default for SSDs. Some USB enclosures don't pass TRIM through; the report says so when that happens |
+| Format afterwards | GPT + one exFAT volume with a label you choose |
 
-Disk handling during a wipe: every volume is locked and dismounted, and the disk is taken offline (not persistently),
+During a wipe every volume on the drive is locked and dismounted, the disk is taken offline (not persistently),
 written with unbuffered write-through I/O, then brought back online.
 
 ## Command line
 
 ```
-drivewipe-cli list
-drivewipe-cli smart 3 --save
-drivewipe-cli plan 3
+drivewipe-cli list                         drives, health, connection, protection status
+drivewipe-cli smart 3 [--save]             full SMART details (and save a report)
+drivewipe-cli plan 3 [options]             show what a wipe would do, without doing it
 drivewipe-cli wipe 3 --confirm <SERIAL> [--method auto|sanitize|ata|overwrite]
                  [--pattern zeros|random|random+zeros] [--verify none|sample|full]
                  [--no-trim] [--no-fallback] [--init [label]]
 drivewipe-cli ata-recover 3 --confirm <SERIAL>
 ```
 
-Every destructive command needs the drive's serial number (shown by `list`) as confirmation.
+Every destructive command needs the drive's serial number, as shown by `list`.
+
+## Reports
+
+Every wipe writes a report to `Documents\DriveWipe Reports`, for example:
+
+```
+DriveWipe sanitization report
+======================================================================
+Result:            SUCCESS
+Method:            Overwrite (random)
+NIST 800-88 level: Clear
+Verification:      PASSED: 256 sampled regions (2.1 GB, incl. start and end of disk), every byte matched the written pattern.
+Before/after:      PASSED: all 57 sampled regions that held data before the wipe are now different.
+TRIM:              Whole-disk TRIM accepted by the drive.
+...
+```
+
+followed by the drive's SMART details before and after, and a timestamped log of every step.
 
 ## Project layout
 
 ```
 src/DriveWipe.Core   disk enumeration, SMART (smartctl JSON), wipe engine, ATA/SCSI passthrough, reports
-src/DriveWipe.App    WinForms GUI
+src/DriveWipe.App    WinForms GUI (+ --demo and --screenshots modes)
 src/DriveWipe.Cli    command-line tool
+docs/screenshots     README images, regenerated with: DriveWipe.exe --screenshots docs/screenshots
 ```
 
 ## Status
 
-Tested on Windows 11 with internal NVMe drives (enumeration, SMART, protection checks) and end to end on a
-virtual test disk (overwrite, verify, TRIM, before/after check, exFAT format, report).
-**Not yet tested on real hardware:** USB-NVMe bridge detection, NVMe Sanitize and ATA Secure Erase.
-Try those on a drive you don't need first.
+| Tested | Not tested yet on real hardware |
+|---|---|
+| Drive listing, SMART and system-disk protection on internal NVMe drives | Bridge detection with real USB-NVMe enclosures |
+| Full wipes (overwrite, verify, TRIM, before/after check, exFAT format, report) on a virtual disk, from both the GUI and the command line | NVMe Sanitize on an internal drive |
+| | ATA Secure Erase (internal and USB-SATA) |
+
+Please try the untested paths on a drive you don't need first. Issues and pull requests are welcome.
 
 ## Disclaimer
 
-Wiping destroys data permanently. The tool confirms the serial number, re-checks the disk right before writing and
-refuses system disks, but it's still your responsibility to pick the right drive. No warranty.
+Wiping destroys data permanently. DriveWipe confirms the serial number, re-checks the disk right before writing and
+refuses system disks, but choosing the right drive is still your responsibility. Provided as-is with no warranty
+(see [LICENSE](LICENSE)).
