@@ -140,7 +140,8 @@ docs/screenshots     README images, regenerated with: DriveWipe.exe --screenshot
 
 | Tested | Not tested yet on real hardware |
 |---|---|
-| Drive listing, SMART and system-disk protection on internal NVMe drives | Realtek and JMicron USB-NVMe bridges |
+| Drive listing, SMART and system-disk protection on internal NVMe drives | JMicron USB-NVMe bridges |
+| SMART through a Realtek RTL9210 USB-NVMe reader | |
 | SMART and a full wipe through a real USB-C NVMe enclosure (512 GB NVMe, ASMedia bridge, ASUS ROG ESD-S1C): overwrite, verify and before/after check passed in 47 minutes. This bridge doesn't pass TRIM through | NVMe Sanitize on an internal drive |
 | ATA Enhanced Secure Erase through a USB adapter (256 GB M.2 SATA SSD in a Sabrent enclosure): erased in 9 seconds, before/after check passed | ATA Secure Erase on an internal SATA port |
 | Full wipes (overwrite, verify, TRIM, before/after check, exFAT format, report) on a virtual disk, from both the GUI and the command line | |
